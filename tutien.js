@@ -671,54 +671,5 @@ async function onButton(i) {
   } catch (e) { C.log('error', 'Tu tiên nút: ' + (e.stack || e.message)); send({ content: '⚠️ Lỗi, xem tab Log của bot.', components: [], embeds: [] }).catch(() => {}); }
 }
 
-// ====================== TRANG TU TIÊN (cổng riêng) ======================
-function createApp(password) {
-  const express = require('express'), app = express();
-  app.use(express.json({ limit: '4mb' }));
-  app.get('/lib/infnum.js', (req, res) => res.type('js').sendFile(path.join(__dirname, 'infnum.js')));
-  app.use(express.static(path.join(__dirname, 'public-tutien')));
-  app.use('/api', (req, res, next) => password && req.headers['x-password'] === password ? next() : res.status(401).json({ error: 'Sai mật khẩu' }));
-  const pub = () => { const t = T(); const { scriptStore, ...rest } = t; return { ...rest, players: undefined }; };
-
-  app.get('/api/tt', (req, res) => { const db = C.db(); res.json({ tutien: pub(), channels: db.channels, roles: db.roles, aiInfo: aiConfig(), runtimes: C.runtimeInfo(), ctypes: CTYPES, abtypes: ABTYPES, botReady: C.client.isReady() }); });
-  app.post('/api/tt/rescan', async (req, res) => { try { await C.scan(); const db = C.db(); res.json({ roles: db.roles, channels: db.channels }); } catch (e) { res.status(500).json({ error: e.message }); } });
-  app.post('/api/tt/ai-test', async (req, res) => {
-    const cfg = aiConfig(); if (!cfg) return res.json({ ok: false, text: 'AI đang tắt trong cấu hình.' });
-    const info = { kieu: 'uy_ap', chenh_canh_gioi: 1, nguoi_thang: side('Lão Tổ', realmAt(4), 1), nguoi_thua: side('Tiểu Tử', realmAt(3), 9), ket_qua: 'nguoi_thua chet chac chi vi bi trung mat, khong giao chien' };
-    const n = await narrate(info, '(AI không phản hồi)'); res.json({ ok: n.ai, text: n.text, error: n.error, model: cfg.model, url: cfg.url, from: cfg.from, ms: n.ms });
-  });
-  app.put('/api/tt', (req, res) => {
-    const db = C.db(); db.tutien = cleanConfig(req.body || {}, db.tutien); C.saveNow(); res.json({ ok: true, tutien: pub() });
-  });
-  app.get('/api/tt/players', (req, res) => res.json(Object.values(T().players).map(p => ({ ...p, expText: I.fmt(p.exp) }))));
-  app.put('/api/tt/player/:id', (req, res) => {
-    const p = getPlayer(String(req.params.id).slice(0, 30)), b = req.body || {}, r0before = p.realm;
-    if (b.name != null) p.name = str(b.name, 40);
-    if (b.realm != null) p.realm = clamp(b.realm, 0, T().realms.length - 1) | 0;
-    p.tier = clamp(b.tier ?? p.tier, 1, tierCount(realmAt(p.realm))) | 0;
-    if (b.exp) p.exp = I.norm(b.exp); if (b.dao != null) p.dao = clamp(b.dao, 0, 1e15);
-    if (b.reset) { p.realm = 0; p.tier = 1; p.exp = I.ZERO(); p.equipped = []; p.wins = p.losses = 0; }
-    C.saveNow(); res.json({ ok: true }); if (p.realm !== r0before && p.gid) syncRealmRole(p, p.gid).catch(() => {});
-  });
-  app.delete('/api/tt/player/:id', (req, res) => { delete T().players[req.params.id]; C.saveNow(); res.json({ ok: true }); });
-  app.post('/api/tt/vars', (req, res) => {                          // biến mẫu để xem trước menu
-    const b = req.body || {}, p = { id: '100000000000000001', name: str(b.name || 'Đạo hữu', 40), realm: clamp(b.realm, 0, T().realms.length - 1) | 0, tier: 1, exp: I.ZERO(), wins: 7, losses: 2, dao: 3 };
-    p.tier = clamp(b.tier, 1, tierCount(realmAt(p.realm))) | 0; p.exp = I.scale(needOf(realmAt(p.realm), p.tier), 0.42);
-    res.json(playerVars(p, { result: 'Đây là *nội dung kết quả* của lệnh.\n**Dòng** thứ hai.', title: 'Tiêu đề lệnh' }));
-  });
-  app.post('/api/tt/simulate', async (req, res) => { const b = req.body || {}; res.json(await simulate(b.a || {}, b.b || {}, { ai: !!b.ai })); });
-  app.post('/api/tt/send-menu', async (req, res) => {
-    try {
-      const { menuId, channelId } = req.body || {}, menu = menuById(menuId), id = String(channelId || '').match(/\d{15,25}/)?.[0];
-      if (!menu) return res.status(404).json({ error: 'Không có menu này (nhớ bấm Lưu trước)' }); if (!id) return res.status(400).json({ error: 'Chưa chọn kênh' });
-      if (!C.client.isReady()) return res.status(503).json({ error: 'Bot chưa online' });
-      const ch = await C.client.channels.fetch(id).catch(() => null); if (!ch || typeof ch.send !== 'function') return res.status(404).json({ error: 'Không gửi được vào kênh này' });
-      const sample = { id: 'any', name: 'Đạo hữu', realm: 0, tier: 1, exp: I.ZERO(), wins: 0, losses: 0, dao: 0 };
-      await ch.send(buildPayload(menu, playerVars(sample, { result: '(nội dung kết quả)', title: menu.name }), 'any')); res.json({ ok: true });
-    } catch (e) { res.status(500).json({ error: e.message }); }
-  });
-  return app;
-}
-
 function init(ctx) { C = ctx; const t = setInterval(() => autoTick().catch(() => {}), 30000); if (t.unref) t.unref(); }
-module.exports = { init, onMemberUpdate, brief, reachedList, autoTick, idleInfo, accessOf, syncRealmRole, narrate, aiConfig, glare, doDuel, runCmdScript, normalize, cleanConfig, defaults, onMessage, onButton, createApp, simulate, fight, makeFighter, playerVars, getPlayer, execCommand, buildPayload, doTrain, doBreak, addExp, statsOf, needOf, realmAt, fill };
+module.exports = { init, onMemberUpdate, brief, reachedList, autoTick, idleInfo, accessOf, syncRealmRole, narrate, aiConfig, glare, doDuel, runCmdScript, normalize, cleanConfig, defaults, onMessage, onButton, simulate, fight, makeFighter, playerVars, getPlayer, execCommand, buildPayload, doTrain, doBreak, addExp, statsOf, needOf, realmAt, fill };

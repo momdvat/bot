@@ -1,10 +1,11 @@
 const rdp = require('./rdp-bridge.js');
 require('dotenv').config();
-const fs = require('fs'), path = require('path'), express = require('express');
-const { Client, GatewayIntentBits, Events, ButtonBuilder, ButtonStyle, ActionRowBuilder, MessageFlags, AttachmentBuilder } = require('discord.js');
+const fs = require('fs'), path = require('path');
+const { Client, GatewayIntentBits, Partials, Events, ButtonBuilder, ButtonStyle, ActionRowBuilder, MessageFlags, AttachmentBuilder } = require('discord.js');
 const dnsP = require('dns').promises, netM = require('net');
 const { runScript, detectRuntimes, runtimeInfo, RUNTIMES } = require('./scriptRunner');
-const tutien = require('./tutien');   // hệ thống Tu Tiên (trang cấu hình ở cổng TUTIEN_PORT)
+const tutien = require('./tutien');   // hệ thống Tu Tiên
+const { createManager } = require('./cmdManager');
 
 const DB = path.join(__dirname, 'data.json');
 
@@ -314,7 +315,16 @@ saveNow(); // ghi lại ngay sau khi chuyển đổi dữ liệu cũ
 // MEMBERS_INTENT=true (trong .env) + bật SERVER MEMBERS INTENT ở Developer Portal -> bot lấy được TOÀN BỘ thành viên cho danh sách chọn.
 // Nếu không bật, danh sách thành viên gồm những người đã từng nhắn tin khi bot online.
 const WANT_MEMBERS = /^(1|true|yes)$/i.test(process.env.MEMBERS_INTENT || '');
-const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, ...(WANT_MEMBERS ? [GatewayIntentBits.GuildMembers] : [])] });
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.DirectMessages,
+    GatewayIntentBits.MessageContent,
+    ...(WANT_MEMBERS ? [GatewayIntentBits.GuildMembers] : [])
+  ],
+  partials: [Partials.Channel]
+});
 client.on('error', e => log('error', 'Discord client: ' + e.message));
 client.on('warn', w => log('system', 'Cảnh báo: ' + w));
 
@@ -622,7 +632,9 @@ async function handleScripts(msg) {
   for (const s of db.scripts) {
     const from = String(s.fromIds || '').split(',').map(x => idFrom(x)).filter(Boolean);
     if (from.length ? !from.includes(msg.author.id) : msg.author.bot) continue;   // có fromIds: chỉ nhận tin từ các ID đó (kể cả bot); không có: bỏ qua bot
-    if (s.enabled === false || !s.code || !s.trigger || !matchText(s, text)) continue;
+    if (s.enabled === false || !s.code || !s.trigger) continue;
+    const isAttMatch = (s.matchType === 'attachment' || s.trigger === '*') && msg.attachments?.size > 0;
+    if (!isAttMatch && !matchText(s, text)) continue;
     const allow = String(s.channels || '').split(',').map(x => x.trim()).filter(Boolean);
     if (allow.length && !allow.includes(msg.channel.id)) continue;
     const key = s.id + ':' + msg.author.id, last = cdMap.get(key) || 0;
@@ -910,6 +922,7 @@ client.on('messageCreate', async msg => {
     logChat(msg);
     rememberMember(msg);
     if (msg.author.bot) { await handleScripts(msg); return; }
+    if (await cmdManager.onMessage(msg)) return;    // quản lý bot, nạp file lệnh, nhận ảnh/file qua Discord
     if (await tutien.onMessage(msg)) return;      // lệnh Tu Tiên (lưu trong data.json > tutien.commands)
     if (rdp && typeof rdp.onMessage === 'function' && await rdp.onMessage(msg)) return;         // lệnh RDP (lưu trong data.json > rdp.commands)
     if (await handleScripts(msg)) return;
@@ -923,90 +936,32 @@ client.once(Events.ClientReady, async () => {
   processTimers(); setInterval(processTimers, 10000);
 });
 
-// ====================== WEB ======================
-const app = express();
-app.use(express.json({ limit: '2mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
-const PW = process.env.ADMIN_PASSWORD || '';
-if (!PW) log('error', 'ADMIN_PASSWORD đang trống -> không ai đăng nhập được web quản trị. Hãy đặt mật khẩu mạnh!');
-app.use('/api', (req, res, next) => PW && req.headers['x-password'] === PW ? next() : res.status(401).json({ error: 'Sai mật khẩu' }));
-
-app.get('/api/data', (req, res) => res.json({ ...db, runtimes: runtimeInfo() }));
-app.put('/api/data', (req, res) => {
-  const { commands, tags, scripts, settings } = req.body || {};
-  if (!Array.isArray(commands) || !Array.isArray(tags)) return res.status(400).json({ error: 'Dữ liệu sai' });
-  const next = { ...db, commands, tags };
-  if (Array.isArray(scripts)) next.scripts = scripts;
-  if (isObj(settings)) next.settings = settings;
-  db = normalize(next); saveNow(); res.json({ ok: true });
-});
-
-app.get('/api/templates', (req, res) => res.json(TEMPLATES));
-
-app.get('/api/logs', (req, res) => {
-  const after = +req.query.after || 0;
-  res.json({ logs: LOGS.filter(e => e.id > after), last: logSeq });
-});
-app.post('/api/logs/clear', (req, res) => { LOGS.length = 0; res.json({ ok: true }); });
-
-app.post('/api/scan', async (req, res) => { await scanAll(); res.json({ roles: db.roles, channels: db.channels, members: db.members }); });
-
-// Nhắn bằng bot từ tab Log (hỗ trợ {tên_thẻ}, <@ID> để tag, trả lời 1 tin nhắn cụ thể)
-app.post('/api/send', async (req, res) => {
-  try {
-    const { channelId, content, replyTo } = req.body || {};
-    const text = renderTags(String(content ?? '')).slice(0, 2000);
-    const id = idFrom(channelId);
-    if (!text.trim()) return res.status(400).json({ error: 'Chưa nhập nội dung' });
-    if (!id) return res.status(400).json({ error: 'Chưa chọn kênh' });
-    if (!client.isReady()) return res.status(503).json({ error: 'Bot chưa online' });
-    const ch = await client.channels.fetch(id).catch(() => null);
-    if (!ch || !ch.isTextBased() || typeof ch.send !== 'function') return res.status(404).json({ error: 'Không tìm thấy kênh hoặc bot không gửi được vào kênh này' });
-    const opts = { content: text, allowedMentions: { parse: ['users'] } };
-    const rid = idFrom(replyTo);
-    if (rid) opts.reply = { messageReference: rid, failIfNotExists: false };
-    await ch.send(opts);
-    log('bot', text, { user: client.user.username + ' (gửi từ web)', channel: ch.name || id, channelId: ch.id, guild: ch.guild?.name });
-    res.json({ ok: true });
-  } catch (e) { log('error', 'Gửi tin từ web lỗi: ' + e.message); res.status(500).json({ error: e.message }); }
-});
-
-app.put('/api/store', (req, res) => {
-  const { scope, value } = req.body || {};
-  if (!isObj(value)) return res.status(400).json({ error: 'Dữ liệu phải là một object JSON {...}' });
-  if (scope === 'shared') db.scriptData.shared = value; else db.scriptData.byScript[String(scope)] = value;
-  saveNow(); res.json({ ok: true });
-});
-
-// Chạy thử script ngay trên web (không cần gõ trong Discord)
-app.post('/api/script/test', async (req, res) => {
-  const { script, text, persist, userId } = req.body || {};
-  const s = cleanScript(script || {});
-  const content = String(text || s.trigger);
-  const pa = parseArgs(s, content);
-  const uid = idFrom(userId) || '100000000000000001';
-  const ctx = {
-    content, rest: pa.rest, args: pa.args, match: pa.match,
-    user: { id: uid, username: 'tester', display: 'Tester', mention: `<@${uid}>`, roles: [], roleIds: [], isAdmin: true, isOwner: false },
-    mentions: [...content.matchAll(/<@!?(\d{15,25})>/g)].map(m => ({ id: m[1], username: '', mention: m[0] })),
-    channelId: '100000000000000002', guildId: '100000000000000003', guildName: 'Test', messageId: '0', now: Date.now()
-  };
-  const r = await enqueue(() => runScript(s.language, s.code, { ctx, store: clone(db.scriptData.byScript[s.id]), shared: clone(db.scriptData.shared) }, s.timeoutMs));
-  if (r.ok && persist) { db.scriptData.byScript[s.id] = r.store; db.scriptData.shared = r.shared; saveNow(); }
-  res.json({ ok: r.ok, error: r.error, out: r.out, stdout: r.stdout, ms: r.ms, store: r.store, shared: r.shared, matched: matchText(s, content), persisted: !!(r.ok && persist) });
+// ====================== QUẢN LÝ BẰNG LỆNH DISCORD (KHÔNG DÙNG WEB) ======================
+const cmdManager = createManager({
+  client,
+  db: () => db,
+  saveNow,
+  normalize,
+  cleanScript,
+  newId,
+  idFrom,
+  scanAll,
+  LOGS,
+  log,
+  TEMPLATES,
+  runtimeInfo,
+  runScript,
+  tutien,
+  fmtDur
 });
 
 // ====================== KHỞI ĐỘNG ======================
 if (!process.env.BOT_TEST) {
   detectRuntimes();
   log('system', 'Môi trường script: ' + Object.entries(runtimeInfo()).map(([k, v]) => `${k}=${v.ok ? v.version : 'KHÔNG CÓ'}`).join(', '));
+  log('system', 'Chế độ quản lý: Lệnh Discord (!bot help, !nap, !lenh, !luufile)');
   client.login(process.env.DISCORD_TOKEN).catch(e => log('error', 'Đăng nhập Discord thất bại: ' + e.message + (/disallowed intents/i.test(e.message) ? ' → bật MESSAGE CONTENT INTENT (và SERVER MEMBERS INTENT nếu MEMBERS_INTENT=true) ở Developer Portal > Bot.' : '')));
-  app.listen(process.env.PORT || 3000, () => log('system', 'Web: http://localhost:' + (process.env.PORT || 3000)));
-  // Cổng thứ 2: trang cấu hình Tu Tiên (cùng mật khẩu, cùng data.json)
-  const TT_PORT = +process.env.TUTIEN_PORT || 3001;
-  if (TT_PORT !== (+process.env.PORT || 3000)) tutien.createApp(PW).listen(TT_PORT, () => log('system', 'Web Tu Tiên: http://localhost:' + TT_PORT));
-  else log('error', 'TUTIEN_PORT trùng PORT -> không mở được trang Tu Tiên, hãy đổi TUTIEN_PORT.');
   const bye = () => { try { saveNow(); } catch {} process.exit(0); };
   process.on('SIGINT', bye); process.on('SIGTERM', bye);
 }
-module.exports = { handleScripts, textOf, app, runAction, execAction, compareRank, render, normalize, parseArgs, db: () => db, setDb: d => { db = d; }, log, LOGS };
+module.exports = { handleScripts, textOf, runAction, execAction, compareRank, render, normalize, parseArgs, db: () => db, setDb: d => { db = d; }, log, LOGS, cmdManager };
