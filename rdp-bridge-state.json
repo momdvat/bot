@@ -1,0 +1,1318 @@
+{
+  "commands": [],
+  "tags": [],
+  "settings": {
+    "hierarchy": {
+      "enabled": true,
+      "mute": {
+        "higher": {
+          "allow": true,
+          "reply": "",
+          "punish": {
+            "type": "none",
+            "seconds": 30
+          },
+          "deleteAfter": 10
+        },
+        "equal": {
+          "allow": false,
+          "reply": "{user} bạn cùng cấp với {target} nên không thể {action}.",
+          "punish": {
+            "type": "none",
+            "seconds": 30
+          },
+          "deleteAfter": 10
+        },
+        "lower": {
+          "allow": false,
+          "reply": "{user} bạn thấp cấp hơn {target} nên không thể {action}.",
+          "punish": {
+            "type": "none",
+            "seconds": 30
+          },
+          "deleteAfter": 10
+        }
+      },
+      "kick": {
+        "higher": {
+          "allow": true,
+          "reply": "",
+          "punish": {
+            "type": "none",
+            "seconds": 30
+          },
+          "deleteAfter": 10
+        },
+        "equal": {
+          "allow": false,
+          "reply": "{user} bạn cùng cấp với {target} nên không thể {action}.",
+          "punish": {
+            "type": "none",
+            "seconds": 30
+          },
+          "deleteAfter": 10
+        },
+        "lower": {
+          "allow": false,
+          "reply": "{user} bạn thấp cấp hơn {target} nên không thể {action}.",
+          "punish": {
+            "type": "none",
+            "seconds": 30
+          },
+          "deleteAfter": 10
+        }
+      },
+      "ban": {
+        "higher": {
+          "allow": true,
+          "reply": "",
+          "punish": {
+            "type": "none",
+            "seconds": 30
+          },
+          "deleteAfter": 10
+        },
+        "equal": {
+          "allow": false,
+          "reply": "{user} bạn cùng cấp với {target} nên không thể {action}.",
+          "punish": {
+            "type": "none",
+            "seconds": 30
+          },
+          "deleteAfter": 10
+        },
+        "lower": {
+          "allow": false,
+          "reply": "{user} bạn thấp cấp hơn {target} nên không thể {action}.",
+          "punish": {
+            "type": "none",
+            "seconds": 30
+          },
+          "deleteAfter": 10
+        }
+      },
+      "requirePerm": {
+        "enabled": true,
+        "reply": "{user} bạn không có quyền {action} (cần quyền: {perm}).",
+        "deleteAfter": 10
+      },
+      "botCannot": {
+        "reply": "Bot không thể {action} {target} (role của bot thấp hơn/bằng, người đó là Admin/chủ server, hoặc bot thiếu quyền).",
+        "deleteAfter": 10
+      }
+    }
+  },
+  "scriptData": {
+    "shared": {},
+    "byScript": {}
+  },
+  "roles": {},
+  "channels": {},
+  "members": {},
+  "timers": [],
+  "scripts": [
+    {
+      "id": "nap_tu_dien",
+      "name": "Nạp từ điển Viet*.txt (gửi link git)",
+      "enabled": true,
+      "language": "javascript",
+      "trigger": "https?://(www\\.)?(github\\.com|raw\\.githubusercontent\\.com)/\\S+",
+      "matchType": "regex",
+      "replyMode": "reply",
+      "cooldown": 5,
+      "deleteAfter": 0,
+      "channels": "",
+      "fromIds": "",
+      "timeoutMs": 15000,
+      "code": "// SCRIPT 1 - NẠP TỪ ĐIỂN: gửi link GitHub chứa các file Viet*.txt (Viet11K.txt, Viet22K.txt...) cho bot.\n// Bot tải về, gộp, nén và lưu vào data.json (shared.vtv_dict). Script 2 dùng dữ liệu này để đoán từ.\n// Link hỗ trợ: github.com/user/repo | .../tree/nhánh/thư-mục | .../blob/nhánh/file.txt | raw.githubusercontent.com/...\nconst zlib = require('zlib');\nconst ALLOWED_IDS = [];   // ID được phép nạp. Để trống = chỉ Admin / chủ server.\nif (!(ctx.user.isAdmin || ctx.user.isOwner || ALLOWED_IDS.includes(ctx.user.id))) return;\n\nconst NAME_RE = /(^|\\/)viet[^\\/]*\\.txt$/i;\nconst KNOWN = ['Viet11K.txt', 'Viet22K.txt', 'Viet39K.txt', 'Viet74K.txt'];\nconst UA = { 'User-Agent': 'discord-bot-nap-tu-dien' };\nconst enc = p => p.split('/').map(encodeURIComponent).join('/');\nconst rawUrl = (o, r, ref, p) => 'https://raw.githubusercontent.com/' + o + '/' + r + '/' + encodeURIComponent(ref) + '/' + enc(p);\nasync function getJson(u) {\n  const r = await fetch(u, { headers: { ...UA, Accept: 'application/vnd.github+json' } });\n  if (!r.ok) throw new Error('GitHub trả về ' + r.status + ' cho ' + u);\n  return r.json();\n}\nasync function exists(u) { try { return (await fetch(u, { method: 'HEAD', headers: UA })).ok; } catch { return false; } }\nasync function getText(u) {\n  const r = await fetch(u, { headers: UA });\n  if (!r.ok) throw new Error('Tải lỗi ' + r.status + ': ' + u);\n  const t = await r.text();\n  if (t.length > 6000000) throw new Error('File quá lớn: ' + u);\n  return t.replace(/^\\ufeff/, '');\n}\n\ntry {\n  const urls = (ctx.content.match(/https?:\\/\\/[^\\s<>)\\]]+/g) || []).map(u => u.replace(/[.,;]+$/, ''));\n  const files = [];\n  for (const url of urls) {\n    let U; try { U = new URL(url); } catch { continue; }\n    const host = U.hostname.toLowerCase().replace(/^www\\./, '');\n    const parts = U.pathname.split('/').filter(Boolean).map(decodeURIComponent);\n    if (host === 'raw.githubusercontent.com') {\n      if (/\\.txt$/i.test(U.pathname)) files.push({ name: parts[parts.length - 1], url });\n    } else if (host === 'github.com') {\n      const [o, r0, kind, ref, ...rest] = parts;\n      if (!o || !r0) continue;\n      const repo = r0.replace(/\\.git$/i, '');\n      if ((kind === 'blob' || kind === 'raw') && ref && rest.length) {\n        files.push({ name: rest[rest.length - 1], url: rawUrl(o, repo, ref, rest.join('/')) });\n        continue;\n      }\n      const prefix = kind === 'tree' ? rest.join('/') : '';\n      try {\n        const branch = kind === 'tree' && ref ? ref : (await getJson('https://api.github.com/repos/' + o + '/' + repo)).default_branch;\n        const tree = await getJson('https://api.github.com/repos/' + o + '/' + repo + '/git/trees/' + encodeURIComponent(branch) + '?recursive=1');\n        for (const t of tree.tree || []) {\n          if (t.type === 'blob' && NAME_RE.test(t.path) && (!prefix || t.path.startsWith(prefix + '/')))\n            files.push({ name: t.path.split('/').pop(), url: rawUrl(o, repo, branch, t.path) });\n        }\n      } catch (e) {\n        // API GitHub bị giới hạn lượt gọi / lỗi -> thử tải thẳng các tên file quen thuộc ở nhánh main, master\n        print('GitHub API lỗi (' + e.message + ') -> thử tải thẳng ' + KNOWN.join(', '));\n        for (const br of [kind === 'tree' && ref ? ref : null, 'main', 'master'].filter(Boolean)) {\n          const hits = [];\n          for (const nm of KNOWN) {\n            const u = rawUrl(o, repo, br, (prefix ? prefix + '/' : '') + nm);\n            if (await exists(u)) hits.push({ name: nm, url: u });\n          }\n          if (hits.length) { files.push(...hits); break; }\n        }\n      }\n    }\n  }\n  const uniq = [...new Map(files.map(f => [f.url, f])).values()].slice(0, 8);\n  if (!uniq.length) { reply('❌ Không thấy file Viet*.txt nào trong link này.'); return; }\n\n  // Cách đọc từ giống doan_tu.py: NFC, thường, bỏ dòng trống / có số, gộp dấu cách + gạch nối\n  const parse = text => {\n    const set = new Set();\n    for (const line of text.split(/\\r?\\n/)) {\n      const w = line.normalize('NFC').trim().toLowerCase();\n      if (!w || /\\d/.test(w)) continue;\n      set.add(w.replace(/[\\s\\-]+/g, ' '));\n    }\n    return [...set];\n  };\n  const loaded = await Promise.all(uniq.map(async f => ({ name: f.name, words: parse(await getText(f.url)) })));\n  loaded.sort((a, b) => a.words.length - b.words.length);   // file nhỏ = từ thông dụng hơn -> ưu tiên khi đoán\n\n  const seen = new Set(), all = [], bounds = [], info = [];\n  for (const f of loaded) {\n    let added = 0;\n    for (const w of f.words) if (!seen.has(w)) { seen.add(w); all.push(w); added++; }\n    bounds.push(all.length);\n    info.push({ name: f.name, words: f.words.length, added });\n  }\n  const C = zlib.constants;\n  const br = zlib.brotliCompressSync(Buffer.from(all.join('\\n'), 'utf8'), { params: { [C.BROTLI_PARAM_QUALITY]: 11 } }).toString('base64');\n  if (br.length > 450000) { reply('❌ Dữ liệu sau nén quá lớn (' + Math.round(br.length / 1024) + ' KB), vượt giới hạn output của bot (512 KB).'); return; }\n\n  shared.vtv_dict = { v: 1, src: urls.join(' '), at: ctx.now, total: all.length, bounds, files: info, br };\n  print('Đã nạp ' + all.length + ' từ, nén ' + Math.round(br.length / 1024) + ' KB');\n  reply('✅ Đã nạp **' + all.length.toLocaleString('en-US') + '** từ vào data.json (~' + Math.round(br.length / 1024) + ' KB nén).\\n' +\n    info.map(f => '• ' + f.name + ': ' + f.words + ' từ (mới ' + f.added + ')').join('\\n'));\n} catch (e) {\n  reply('❌ Nạp từ điển lỗi: ' + (e && e.message ? e.message : e));\n}"
+    },
+    {
+      "id": "vua_tv",
+      "name": "Vua Tiếng Việt - tự đoán từ",
+      "enabled": true,
+      "language": "javascript",
+      "trigger": "Từ\\s*cần\\s*đoán",
+      "matchType": "regex",
+      "replyMode": "send",
+      "cooldown": 0,
+      "deleteAfter": 0,
+      "channels": "",
+      "fromIds": "1248205177589334026",
+      "timeoutMs": 8000,
+      "code": "// SCRIPT 2 - VUA TIẾNG VIỆT (tự đoán): đọc tin của bot game, giải từ xáo chữ theo logic doan_tu.py rồi gửi đáp án vào kênh.\n// Chỉ nhận tin từ ID đã khai ở ô \"Chỉ nhận tin từ ID\" (cho phép cả bot). Cần nạp từ điển bằng Script 1 trước.\n// Mẫu tin: \"Từ cần đoán: c/ò/n/l/n/h/h/ạ/g (gồm 9 ký tự).\"\nconst zlib = require('zlib');\nconst MAX_SEND = 1;   // số đáp án gửi (xếp theo độ thông dụng). Nếu có nhiều từ cùng khớp, tăng lên 2-3 để thử thêm.\n\nconst lines = String(ctx.content || '').normalize('NFC').split('\\n');\nconst li = lines.findIndex(l => /từ\\s*cần\\s*đoán/i.test(l));\nif (li < 0) return;\nconst isL = c => /\\p{L}/u.test(c);\nconst take = l => l.replace(/^.*?từ\\s*cần\\s*đoán\\s*[*_\\x60~]*\\s*[:：]?/i, '').split(/\\(\\s*gồm/i)[0];\nlet chars = [...take(lines[li]).toLowerCase()].filter(isL);\nif (!chars.length && lines[li + 1]) chars = [...lines[li + 1].split(/\\(\\s*gồm/i)[0].toLowerCase()].filter(isL);\nconst declared = +((lines[li].match(/gồm\\s*(\\d+)/i) || [])[1] || 0);\nif (!chars.length) { print('Không đọc được ký tự từ tin nhắn.'); return; }\nif (declared && declared !== chars.length) print('Cảnh báo: đề ghi ' + declared + ' ký tự nhưng đọc được ' + chars.length);\n\nconst D = shared.vtv_dict;\nif (!D || !D.br) { print('Chưa có từ điển. Admin hãy gửi link git chứa Viet*.txt cho bot (Script 1).'); return; }\nconst words = zlib.brotliDecompressSync(Buffer.from(D.br, 'base64')).toString('utf8').split('\\n');\nconst tierOf = i => { let t = 0; while (t < D.bounds.length - 1 && i >= D.bounds[t]) t++; return t; };\n\nconst lettersOf = w => [...w].filter(isL);\nconst strip = s => s.replace(/đ/g, 'd').replace(/Đ/g, 'D').normalize('NFD').replace(/\\p{Mn}/gu, '').normalize('NFC');\nconst n = chars.length;\nconst key = chars.slice().sort().join('');\nconst lkey = [...strip(chars.join(''))].sort().join('');\n\n// 1) khớp đúng dấu  2) khớp bỏ dấu  3) gợi ý thiếu 1 ký tự (chỉ ghi log, không gửi)\nconst exact = [], loose = [], near = [];\nconst have = {}; for (const c of chars) have[c] = (have[c] || 0) + 1;\nwords.forEach((w, i) => {\n  const ls = lettersOf(w);\n  if (ls.length === n) {\n    if (ls.slice().sort().join('') === key) exact.push([tierOf(i), w]);\n    else if ([...strip(ls.join(''))].sort().join('') === lkey) loose.push([tierOf(i), w]);\n  } else if (ls.length === n - 1) {\n    const cnt = {}; for (const c of ls) cnt[c] = (cnt[c] || 0) + 1;\n    if (Object.keys(cnt).every(c => (have[c] || 0) >= cnt[c])) near.push([tierOf(i), w]);\n  }\n});\nconst rank = a => a.sort((x, y) => x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0)).map(x => x[1]);\n\nlet mode = 'khớp đúng dấu', res = rank(exact);\nif (!res.length) { mode = 'khớp khi bỏ dấu'; res = rank(loose); }\nif (!res.length) {\n  print('Ký tự (' + n + '): ' + chars.join('/') + ' -> không có từ khớp đủ. Gợi ý thiếu 1 ký tự: ' + rank(near).slice(0, 10).join(' | '));\n  return;\n}\nprint('Ký tự (' + n + '): ' + chars.join('/') + ' -> ' + mode + ' ' + res.length + ' từ: ' + res.slice(0, 10).join(' | '));\nres.slice(0, MAX_SEND).forEach(w => reply(w));"
+    },
+    {
+      "id": "taixiu",
+      "name": "Tài xỉu (xu dùng chung)",
+      "enabled": true,
+      "language": "javascript",
+      "trigger": "!tx",
+      "matchType": "startsWith",
+      "replyMode": "reply",
+      "cooldown": 3,
+      "deleteAfter": 0,
+      "channels": "",
+      "fromIds": "",
+      "timeoutMs": 5000,
+      "code": "// !tx tai 100  |  !tx xiu 100  |  !tx (xem số xu)\nconst bal = shared.coins = shared.coins || {};\nconst uid = ctx.user.id;\nif (bal[uid] === undefined) bal[uid] = 1000;\nconst side = (ctx.args[0] || '').toLowerCase();\nconst bet = parseInt(ctx.args[1], 10);\nif (!['tai', 'xiu', 'tài', 'xỉu'].includes(side) || !(bet > 0)) {\n  reply(ctx.user.mention + ' bạn có **' + bal[uid] + '** xu.\\nCách chơi: !tx tai 100 hoặc !tx xiu 100');\n  return;\n}\nif (bet > bal[uid]) { reply(ctx.user.mention + ' không đủ xu (còn ' + bal[uid] + ').'); return; }\nconst d = [1, 2, 3].map(() => 1 + Math.floor(Math.random() * 6));\nconst sum = d[0] + d[1] + d[2];\nconst triple = d[0] === d[1] && d[1] === d[2];\nconst result = sum >= 11 ? 'tài' : 'xỉu';\nconst pick = side.startsWith('t') ? 'tài' : 'xỉu';\nconst win = !triple && pick === result;\nbal[uid] += win ? bet : -bet;\nreply('🎲 ' + d.join(' + ') + ' = **' + sum + '** → **' + (triple ? 'bão (nhà cái ăn)' : result) + '**\\n' +\n  ctx.user.mention + (win ? ' thắng +' : ' thua -') + bet + ' xu. Số dư: **' + bal[uid] + '**');"
+    },
+    {
+      "id": "noitu",
+      "name": "Nối từ (tiếng Việt, 2 tiếng)",
+      "enabled": true,
+      "language": "javascript",
+      "trigger": "!nt",
+      "matchType": "startsWith",
+      "replyMode": "reply",
+      "cooldown": 2,
+      "deleteAfter": 0,
+      "channels": "",
+      "fromIds": "",
+      "timeoutMs": 5000,
+      "code": "// !nt con mèo  ->  người sau gõ !nt mèo ăn ...\nconst word = ctx.rest.trim().toLowerCase().replace(/\\s+/g, ' ');\nconst syl = w => w.split(' ');\nstore.used = store.used || [];\nif (!word) {\n  reply(store.last ? 'Từ hiện tại: **' + store.last + '** → hãy nối bằng từ bắt đầu bằng **' + syl(store.last).at(-1) + '**' : 'Gõ !nt <từ gồm 2 tiếng> để bắt đầu.');\n  return;\n}\nif (syl(word).length !== 2) { reply('Từ phải gồm đúng 2 tiếng, vd: con mèo'); return; }\nif (store.used.includes(word)) { reply('Từ **' + word + '** đã dùng rồi!'); return; }\nif (store.last && syl(word)[0] !== syl(store.last).at(-1)) {\n  reply('Sai rồi! Từ phải bắt đầu bằng **' + syl(store.last).at(-1) + '**'); return;\n}\nstore.last = word; store.used.push(word);\nif (store.used.length > 500) store.used.shift();\nreply('✅ **' + word + '** → tiếp theo: từ bắt đầu bằng **' + syl(word)[1] + '**');"
+    }
+  ],
+  "tutien": {
+    "v": 1,
+    "players": {},
+    "scriptStore": {},
+    "settings": {
+      "slots": 4,
+      "maxRounds": 12,
+      "mpRegen": 0.12,
+      "trainRandom": 0.25,
+      "failLoss": 0.5,
+      "dummyScale": 1,
+      "duelRewardX": 3,
+      "autoCreate": true,
+      "glareGap": 1,
+      "glareExpLoss": 0.25
+    },
+    "realms": [
+      {
+        "id": "pham_nhan",
+        "name": "Phàm Nhân",
+        "emoji": "🧍",
+        "cap": 0,
+        "color": "#9ca3af",
+        "layer": 0,
+        "b0": 1,
+        "bStep": 0,
+        "growth": 1,
+        "tierNames": [
+          "Phàm thể"
+        ],
+        "expB0": 1.3,
+        "expStep": 0,
+        "trains": 8,
+        "chance": 0.9,
+        "desc": "Sinh linh thường. Không thể dẫn dắt hậu thiên khí.",
+        "locked": false
+      },
+      {
+        "id": "vo_gia",
+        "name": "Võ Giả",
+        "emoji": "🥋",
+        "cap": 0,
+        "color": "#a3a3a3",
+        "layer": 0,
+        "b0": 3,
+        "bStep": 0.2,
+        "growth": 1.15,
+        "tierNames": [
+          "Tầng 1",
+          "Tầng 2",
+          "Tầng 3",
+          "Tầng 4",
+          "Tầng 5",
+          "Tầng 6",
+          "Tầng 7",
+          "Tầng 8",
+          "Tầng 9"
+        ],
+        "expB0": 2.5,
+        "expStep": 0.4,
+        "trains": 10,
+        "chance": 0.75,
+        "desc": "Mạnh gấp trăm lần phàm nhân vẫn chỉ là cấp 0, không điều khiển được hậu thiên khí.",
+        "locked": false
+      },
+      {
+        "id": "luyen_tinh_hoa_khi",
+        "name": "Luyện Tinh Hóa Khí",
+        "emoji": "🌬️",
+        "cap": 1,
+        "color": "#60a5fa",
+        "layer": 0,
+        "b0": 9,
+        "bStep": 0.8,
+        "growth": 1.3,
+        "tierNames": [
+          "Tầng 1",
+          "Tầng 2",
+          "Tầng 3",
+          "Tầng 4",
+          "Tầng 5",
+          "Tầng 6",
+          "Tầng 7",
+          "Tầng 8",
+          "Tầng 9"
+        ],
+        "expB0": 6,
+        "expStep": 1.2,
+        "trains": 12,
+        "chance": 0.6,
+        "desc": "Dẫn hậu thiên chi khí vào thân, mài giũa hòa với tinh. Mạnh nhất có thể diệt quốc.",
+        "locked": false
+      },
+      {
+        "id": "luyen_khi_hoa_than",
+        "name": "Luyện Khí Hóa Thần",
+        "emoji": "✨",
+        "cap": 1,
+        "color": "#a78bfa",
+        "layer": 0,
+        "b0": 1000000,
+        "bStep": 200000,
+        "growth": 1.8,
+        "tierNames": [
+          "Tầng 1",
+          "Tầng 2",
+          "Tầng 3",
+          "Tầng 4",
+          "Tầng 5",
+          "Tầng 6",
+          "Tầng 7",
+          "Tầng 8",
+          "Tầng 9"
+        ],
+        "expB0": 1200000,
+        "expStep": 300000,
+        "trains": 14,
+        "chance": 0.45,
+        "desc": "Gộp tam hoa ngũ khí thành một, sinh ra Thần. Hủy nhục thân dễ dàng tái tạo. Diệt thế giả — chỉ số đã tiến sát vô hạn.",
+        "locked": false
+      },
+      {
+        "id": "luyen_than_hoan_hu",
+        "name": "Luyện Thần Hoàn Hư",
+        "emoji": "🌌",
+        "cap": 1,
+        "color": "#818cf8",
+        "layer": 1,
+        "b0": 0,
+        "bStep": 40,
+        "growth": 1.5,
+        "tierNames": [
+          "Sơ kỳ",
+          "Trung kỳ",
+          "Hậu kỳ",
+          "Đại viên mãn"
+        ],
+        "expB0": 0,
+        "expStep": 25,
+        "trains": 16,
+        "chance": 0.3,
+        "desc": "Thần quy về Hư, hòa thiên địa, cảm nhận pháp tắc. Từ đây mỗi tiểu cảnh giới cách nhau VÔ HẠN.",
+        "locked": false
+      },
+      {
+        "id": "luyen_hu_hop_dao",
+        "name": "Luyện Hư Hợp Đạo",
+        "emoji": "☯️",
+        "cap": 1,
+        "color": "#c084fc",
+        "layer": 2,
+        "b0": 0,
+        "bStep": 60,
+        "growth": 1.5,
+        "tierNames": [
+          "Sơ kỳ",
+          "Trung kỳ",
+          "Hậu kỳ",
+          "Đại viên mãn"
+        ],
+        "expB0": 0,
+        "expStep": 40,
+        "trains": 18,
+        "chance": 0.25,
+        "desc": "Chưởng khống, sáng tạo, hủy diệt toàn bộ tiểu thiên. Toàn năng trong giới nhưng chưa toàn tri.",
+        "locked": false
+      },
+      {
+        "id": "truc_co",
+        "name": "Trúc Cơ",
+        "emoji": "🏯",
+        "cap": 2,
+        "color": "#f472b6",
+        "layer": 3,
+        "b0": 0,
+        "bStep": 90,
+        "growth": 1.5,
+        "tierNames": [
+          "Sơ kỳ",
+          "Trung kỳ",
+          "Hậu kỳ",
+          "Đại viên mãn"
+        ],
+        "expB0": 0,
+        "expStep": 60,
+        "trains": 20,
+        "chance": 0.2,
+        "desc": "Tự thân là tiểu thiên, kẻ chưởng khống trung thiên.",
+        "locked": false
+      },
+      {
+        "id": "kim_dan",
+        "name": "Kim Đan",
+        "emoji": "🟡",
+        "cap": 2,
+        "color": "#fbbf24",
+        "layer": 4,
+        "b0": 0,
+        "bStep": 120,
+        "growth": 1.5,
+        "tierNames": [
+          "Sơ kỳ",
+          "Trung kỳ",
+          "Hậu kỳ",
+          "Đại viên mãn"
+        ],
+        "expB0": 0,
+        "expStep": 80,
+        "trains": 20,
+        "chance": 0.2,
+        "desc": "Ép trung thiên vô hạn thành kim đan, thai nghén thần mới. Diệt thế trung thiên.",
+        "locked": false
+      },
+      {
+        "id": "nguyen_anh",
+        "name": "Nguyên Anh",
+        "emoji": "👶",
+        "cap": 2,
+        "color": "#fb923c",
+        "layer": 5,
+        "b0": 0,
+        "bStep": 160,
+        "growth": 1.5,
+        "tierNames": [
+          "Sơ kỳ",
+          "Trung kỳ",
+          "Hậu kỳ",
+          "Đại viên mãn"
+        ],
+        "expB0": 0,
+        "expStep": 100,
+        "trains": 22,
+        "chance": 0.18,
+        "desc": "Vô hạn kim đan nở rộ, sinh hài nhi thần.",
+        "locked": false
+      },
+      {
+        "id": "hoa_than",
+        "name": "Hóa Thần",
+        "emoji": "🔱",
+        "cap": 2,
+        "color": "#f87171",
+        "layer": 6,
+        "b0": 0,
+        "bStep": 200,
+        "growth": 1.5,
+        "tierNames": [
+          "Sơ kỳ",
+          "Trung kỳ",
+          "Hậu kỳ",
+          "Đại viên mãn"
+        ],
+        "expB0": 0,
+        "expStep": 130,
+        "trains": 22,
+        "chance": 0.16,
+        "desc": "Thần trong cơ thể lớn lên, bắt đầu tiếp xúc đại thiên.",
+        "locked": false
+      },
+      {
+        "id": "phan_hu",
+        "name": "Phản Hư",
+        "emoji": "🌀",
+        "cap": 2,
+        "color": "#34d399",
+        "layer": 7,
+        "b0": 0,
+        "bStep": 260,
+        "growth": 1.5,
+        "tierNames": [
+          "Sơ kỳ",
+          "Trung kỳ",
+          "Hậu kỳ",
+          "Đại viên mãn"
+        ],
+        "expB0": 0,
+        "expStep": 170,
+        "trains": 24,
+        "chance": 0.14,
+        "desc": "Thần hòa nhập vào vô hạn đại thiên giới trong đa nguyên.",
+        "locked": false
+      },
+      {
+        "id": "do_kiep",
+        "name": "Độ Kiếp",
+        "emoji": "⚡",
+        "cap": 2,
+        "color": "#2dd4bf",
+        "layer": 8,
+        "b0": 0,
+        "bStep": 340,
+        "growth": 1.5,
+        "tierNames": [
+          "Sơ kỳ",
+          "Trung kỳ",
+          "Hậu kỳ",
+          "Đại viên mãn"
+        ],
+        "expB0": 0,
+        "expStep": 220,
+        "trains": 24,
+        "chance": 0.12,
+        "desc": "Vươn tới vô hạn đa nguyên, chưởng khống đa nguyên chư thiên.",
+        "locked": false
+      },
+      {
+        "id": "dai_thua",
+        "name": "Đại Thừa",
+        "emoji": "🕊️",
+        "cap": 2,
+        "color": "#e5e7eb",
+        "layer": 9,
+        "b0": 0,
+        "bStep": 450,
+        "growth": 1.5,
+        "tierNames": [
+          "Sơ kỳ",
+          "Trung kỳ",
+          "Hậu kỳ",
+          "Đại viên mãn"
+        ],
+        "expB0": 0,
+        "expStep": 300,
+        "trains": 26,
+        "chance": 0,
+        "desc": "Chí cao đa nguyên chư thiên, tìm cách siêu thoát thành chân tiên. Tỷ lệ lên cấp 3 luôn là 0… nhưng sẽ luôn là 100 trong 0.",
+        "locked": false
+      },
+      {
+        "id": "chan_tien",
+        "name": "Chân Tiên",
+        "emoji": "🪽",
+        "cap": 3,
+        "color": "#ffffff",
+        "layer": 1000,
+        "b0": 0,
+        "bStep": 0,
+        "growth": 1,
+        "tierNames": [
+          "Thái Sơ"
+        ],
+        "expB0": 0,
+        "expStep": 0,
+        "trains": 1,
+        "chance": 0,
+        "desc": "Cấp 3 — thoát khỏi hỗn độn, về Thái Sơ. Không thể diễn tả, không thể tưởng. Khái niệm không thể vượt trên khái niệm.",
+        "locked": true
+      },
+      {
+        "id": "huyen_tien",
+        "name": "Huyền Tiên",
+        "emoji": "🌠",
+        "cap": 3,
+        "color": "#ffffff",
+        "layer": 2000,
+        "b0": 0,
+        "bStep": 0,
+        "growth": 1,
+        "tierNames": [
+          "Thái Sơ"
+        ],
+        "expB0": 0,
+        "expStep": 0,
+        "trains": 1,
+        "chance": 0,
+        "desc": "Cấp 3 — thoát khỏi hỗn độn, về Thái Sơ. Không thể diễn tả, không thể tưởng. Khái niệm không thể vượt trên khái niệm.",
+        "locked": true
+      },
+      {
+        "id": "dia_tien",
+        "name": "Địa Tiên",
+        "emoji": "🏔️",
+        "cap": 3,
+        "color": "#ffffff",
+        "layer": 3000,
+        "b0": 0,
+        "bStep": 0,
+        "growth": 1,
+        "tierNames": [
+          "Thái Sơ"
+        ],
+        "expB0": 0,
+        "expStep": 0,
+        "trains": 1,
+        "chance": 0,
+        "desc": "Cấp 3 — thoát khỏi hỗn độn, về Thái Sơ. Không thể diễn tả, không thể tưởng. Khái niệm không thể vượt trên khái niệm.",
+        "locked": true
+      },
+      {
+        "id": "kim_tien",
+        "name": "Kim Tiên",
+        "emoji": "🪙",
+        "cap": 3,
+        "color": "#ffffff",
+        "layer": 4000,
+        "b0": 0,
+        "bStep": 0,
+        "growth": 1,
+        "tierNames": [
+          "Thái Sơ"
+        ],
+        "expB0": 0,
+        "expStep": 0,
+        "trains": 1,
+        "chance": 0,
+        "desc": "Cấp 3 — thoát khỏi hỗn độn, về Thái Sơ. Không thể diễn tả, không thể tưởng. Khái niệm không thể vượt trên khái niệm.",
+        "locked": true
+      },
+      {
+        "id": "thai_at_kim_tien",
+        "name": "Thái Ất Kim Tiên",
+        "emoji": "🌟",
+        "cap": 3,
+        "color": "#ffffff",
+        "layer": 5000,
+        "b0": 0,
+        "bStep": 0,
+        "growth": 1,
+        "tierNames": [
+          "Thái Sơ"
+        ],
+        "expB0": 0,
+        "expStep": 0,
+        "trains": 1,
+        "chance": 0,
+        "desc": "Cấp 3 — thoát khỏi hỗn độn, về Thái Sơ. Không thể diễn tả, không thể tưởng. Khái niệm không thể vượt trên khái niệm.",
+        "locked": true
+      },
+      {
+        "id": "dai_la",
+        "name": "Đại La",
+        "emoji": "♾️",
+        "cap": 3,
+        "color": "#ffffff",
+        "layer": 6000,
+        "b0": 0,
+        "bStep": 0,
+        "growth": 1,
+        "tierNames": [
+          "Thái Sơ"
+        ],
+        "expB0": 0,
+        "expStep": 0,
+        "trains": 1,
+        "chance": 0,
+        "desc": "Cấp 3 — thoát khỏi hỗn độn, về Thái Sơ. Không thể diễn tả, không thể tưởng. Khái niệm không thể vượt trên khái niệm.",
+        "locked": true
+      }
+    ],
+    "stats": [
+      {
+        "id": "hp",
+        "name": "Sinh Mệnh",
+        "emoji": "❤️",
+        "off": 1,
+        "desc": "Máu"
+      },
+      {
+        "id": "atk",
+        "name": "Công Kích",
+        "emoji": "⚔️",
+        "off": 0,
+        "desc": "Sức tấn công"
+      },
+      {
+        "id": "def",
+        "name": "Phòng Ngự",
+        "emoji": "🛡️",
+        "off": -0.2,
+        "desc": "Giảm sát thương nhận"
+      },
+      {
+        "id": "spd",
+        "name": "Tốc Độ",
+        "emoji": "💨",
+        "off": -0.5,
+        "desc": "Ai ra đòn trước"
+      },
+      {
+        "id": "mp",
+        "name": "Linh Lực",
+        "emoji": "🔷",
+        "off": 0.7,
+        "desc": "Tiêu hao khi dùng khả năng"
+      },
+      {
+        "id": "soul",
+        "name": "Thần Thức",
+        "emoji": "👁️",
+        "off": 0.2,
+        "desc": "Cảm nhận pháp tắc"
+      }
+    ],
+    "abilities": [
+      {
+        "id": "quyen_phap",
+        "name": "Phàm Quyền",
+        "emoji": "👊",
+        "minRealm": 0,
+        "type": "damage",
+        "mult": 0.3,
+        "cost": 0,
+        "cd": 0,
+        "extra": 0,
+        "turns": 0,
+        "layerBoost": 0,
+        "desc": "Đòn cơ bản, không tốn linh lực."
+      },
+      {
+        "id": "cuong_phong_chuong",
+        "name": "Cuồng Phong Chưởng",
+        "emoji": "🌪️",
+        "minRealm": 1,
+        "type": "damage",
+        "mult": 0.7,
+        "cost": 0.05,
+        "cd": 1,
+        "extra": 0,
+        "turns": 0,
+        "layerBoost": 0,
+        "desc": "Chưởng phong của võ giả."
+      },
+      {
+        "id": "tinh_khi_hop_nhat",
+        "name": "Tinh Khí Hợp Nhất",
+        "emoji": "🔥",
+        "minRealm": 2,
+        "type": "damage",
+        "mult": 1.2,
+        "cost": 0.1,
+        "cd": 1,
+        "extra": 0,
+        "turns": 0,
+        "layerBoost": 0,
+        "desc": "Dồn tinh và hậu thiên khí vào một đòn."
+      },
+      {
+        "id": "hau_thien_ho_the",
+        "name": "Hậu Thiên Hộ Thể",
+        "emoji": "🛡️",
+        "minRealm": 2,
+        "type": "shield",
+        "mult": 0,
+        "cost": 0.08,
+        "cd": 3,
+        "extra": 1.5,
+        "turns": 0,
+        "layerBoost": 0,
+        "desc": "Khí hóa giáp hấp thụ sát thương."
+      },
+      {
+        "id": "tam_hoa_tu_dinh",
+        "name": "Tam Hoa Tụ Đỉnh",
+        "emoji": "🌸",
+        "minRealm": 3,
+        "type": "buff",
+        "mult": 0,
+        "cost": 0.1,
+        "cd": 4,
+        "extra": 2,
+        "turns": 3,
+        "layerBoost": 0,
+        "desc": "Công kích tăng mạnh trong 3 lượt."
+      },
+      {
+        "id": "than_chi_hoa",
+        "name": "Thần Chi Hóa",
+        "emoji": "💠",
+        "minRealm": 3,
+        "type": "revive",
+        "mult": 0,
+        "cost": 0,
+        "cd": 0,
+        "extra": 0.5,
+        "turns": 0,
+        "layerBoost": 0,
+        "desc": "Bị động: nhục thân hủy diệt vẫn tái tạo, hồi 50% sinh mệnh (1 lần/trận)."
+      },
+      {
+        "id": "diet_the_nhat_kich",
+        "name": "Diệt Thế Nhất Kích",
+        "emoji": "💥",
+        "minRealm": 3,
+        "type": "damage",
+        "mult": 4,
+        "cost": 0.2,
+        "cd": 2,
+        "extra": 0,
+        "turns": 0,
+        "layerBoost": 0,
+        "desc": "Đòn của kẻ diệt thế."
+      },
+      {
+        "id": "quy_hu",
+        "name": "Quy Hư",
+        "emoji": "🌫️",
+        "minRealm": 4,
+        "type": "dodge",
+        "mult": 0,
+        "cost": 0,
+        "cd": 0,
+        "extra": 0.25,
+        "turns": 0,
+        "layerBoost": 0,
+        "desc": "Bị động: 25% quy về hư, đòn đánh xuyên qua như không."
+      },
+      {
+        "id": "phap_tac_tran_lai",
+        "name": "Pháp Tắc Trải Dài",
+        "emoji": "📜",
+        "minRealm": 4,
+        "type": "pierce",
+        "mult": 2.5,
+        "cost": 0.15,
+        "cd": 2,
+        "extra": 0,
+        "turns": 0,
+        "layerBoost": 0,
+        "desc": "Pháp tắc xuyên giáp, bỏ qua phòng ngự."
+      },
+      {
+        "id": "tieu_thien_chuong_khong",
+        "name": "Tiểu Thiên Chưởng Khống",
+        "emoji": "🌐",
+        "minRealm": 5,
+        "type": "drain",
+        "mult": 6,
+        "cost": 0.25,
+        "cd": 3,
+        "extra": 0.3,
+        "turns": 0,
+        "layerBoost": 0,
+        "desc": "Chưởng khống quy tắc, hút 30% sát thương thành sinh mệnh."
+      },
+      {
+        "id": "truc_co_chan_the",
+        "name": "Trúc Cơ Chân Thể",
+        "emoji": "🏯",
+        "minRealm": 6,
+        "type": "shield",
+        "mult": 0,
+        "cost": 0.2,
+        "cd": 4,
+        "extra": 6,
+        "turns": 0,
+        "layerBoost": 0,
+        "desc": "Thân là tiểu thiên, khiên vô cùng dày."
+      },
+      {
+        "id": "kim_dan_thon_the",
+        "name": "Kim Đan Nuốt Thế",
+        "emoji": "🟡",
+        "minRealm": 7,
+        "type": "drain",
+        "mult": 9,
+        "cost": 0.3,
+        "cd": 3,
+        "extra": 0.4,
+        "turns": 0,
+        "layerBoost": 0,
+        "desc": "Kim đan nuốt trung thiên, hút 40% sát thương."
+      },
+      {
+        "id": "nguyen_anh_hoa_than",
+        "name": "Nguyên Anh Hóa Thân",
+        "emoji": "👶",
+        "minRealm": 8,
+        "type": "buff",
+        "mult": 0,
+        "cost": 0.2,
+        "cd": 5,
+        "extra": 12,
+        "turns": 4,
+        "layerBoost": 0,
+        "desc": "Hài nhi thần xuất thế, công kích tăng 4 lượt."
+      },
+      {
+        "id": "phan_hu_quy_nhat",
+        "name": "Phản Hư Quy Nhất",
+        "emoji": "🌀",
+        "minRealm": 10,
+        "type": "pierce",
+        "mult": 12,
+        "cost": 0.3,
+        "cd": 3,
+        "extra": 0,
+        "turns": 0,
+        "layerBoost": 1,
+        "desc": "Quy nhất đại thiên: xuyên giáp và nhảy lên 1 tầng vô hạn."
+      },
+      {
+        "id": "do_kiep_loi_hai",
+        "name": "Độ Kiếp Lôi Hải",
+        "emoji": "⚡",
+        "minRealm": 11,
+        "type": "damage",
+        "mult": 18,
+        "cost": 0.35,
+        "cd": 3,
+        "extra": 0,
+        "turns": 0,
+        "layerBoost": 1,
+        "desc": "Lôi kiếp của đa nguyên giáng xuống, nhảy 1 tầng vô hạn."
+      },
+      {
+        "id": "dai_thua_sieu_thoat",
+        "name": "Đại Thừa Siêu Thoát",
+        "emoji": "🕊️",
+        "minRealm": 12,
+        "type": "heal",
+        "mult": 0,
+        "cost": 0.3,
+        "cd": 5,
+        "extra": 1,
+        "turns": 0,
+        "layerBoost": 0,
+        "desc": "Siêu thoát vòng sinh tử: hồi đầy sinh mệnh."
+      }
+    ],
+    "menus": [
+      {
+        "id": "main",
+        "name": "Menu chính",
+        "ownerOnly": true,
+        "content": "",
+        "rows": [
+          [
+            {
+              "label": "Trạng thái",
+              "emoji": "📜",
+              "style": "primary",
+              "action": {
+                "type": "cmd",
+                "value": "status"
+              }
+            },
+            {
+              "label": "Tu luyện",
+              "emoji": "🧘",
+              "style": "success",
+              "action": {
+                "type": "cmd",
+                "value": "train"
+              }
+            },
+            {
+              "label": "Đột phá",
+              "emoji": "⚡",
+              "style": "danger",
+              "action": {
+                "type": "cmd",
+                "value": "breakthrough"
+              }
+            }
+          ],
+          [
+            {
+              "label": "Khả năng",
+              "emoji": "🌀",
+              "style": "secondary",
+              "action": {
+                "type": "cmd",
+                "value": "abilities"
+              }
+            },
+            {
+              "label": "Tâm ma",
+              "emoji": "👹",
+              "style": "secondary",
+              "action": {
+                "type": "cmd",
+                "value": "duel"
+              }
+            },
+            {
+              "label": "Bảng xếp hạng",
+              "emoji": "🏆",
+              "style": "secondary",
+              "action": {
+                "type": "cmd",
+                "value": "top"
+              }
+            }
+          ]
+        ],
+        "embed": {
+          "enabled": true,
+          "color": "#8b5cf6",
+          "title": "☯️ Tu Tiên — Menu của {name}",
+          "description": "Cảnh giới hiện tại: {realmEmoji} **{realm}** · {tierName}\nTu vi: `{bar}`\n\n*Đại La ngự trị tại Thái Sơ… còn ngươi, đang ở đâu giữa hỗn độn?*",
+          "fields": [
+            {
+              "name": "❤️ Sinh Mệnh",
+              "value": "{hp}",
+              "inline": true
+            },
+            {
+              "name": "⚔️ Công Kích",
+              "value": "{atk}",
+              "inline": true
+            },
+            {
+              "name": "🛡️ Phòng Ngự",
+              "value": "{def}",
+              "inline": true
+            }
+          ],
+          "footer": {
+            "text": "Cấp {cap} · {tangVoHan}"
+          },
+          "thumbnail": "",
+          "image": "",
+          "author": {
+            "name": "",
+            "icon": ""
+          },
+          "url": ""
+        }
+      },
+      {
+        "id": "status",
+        "name": "Trạng thái",
+        "ownerOnly": true,
+        "content": "",
+        "rows": [
+          [
+            {
+              "label": "Tu luyện",
+              "emoji": "🧘",
+              "style": "success",
+              "action": {
+                "type": "cmd",
+                "value": "train"
+              }
+            },
+            {
+              "label": "Đột phá",
+              "emoji": "⚡",
+              "style": "danger",
+              "action": {
+                "type": "cmd",
+                "value": "breakthrough"
+              }
+            },
+            {
+              "label": "Menu",
+              "emoji": "🏠",
+              "style": "secondary",
+              "action": {
+                "type": "menu",
+                "value": "main"
+              }
+            }
+          ]
+        ],
+        "embed": {
+          "enabled": true,
+          "color": "#60a5fa",
+          "title": "{realmEmoji} {name} — {realm}",
+          "description": "**{tierName}** · cấp {cap}\nTu vi `{bar}` ({expPct}%)\n{exp} / {need}\n\n{statLines}",
+          "fields": [
+            {
+              "name": "🏆 Chiến tích",
+              "value": "Thắng {wins} · Thua {losses}",
+              "inline": true
+            },
+            {
+              "name": "☯️ Đạo ngấn",
+              "value": "{dao}",
+              "inline": true
+            }
+          ],
+          "footer": {
+            "text": "{tangVoHan}"
+          },
+          "thumbnail": "",
+          "image": "",
+          "author": {
+            "name": "",
+            "icon": ""
+          },
+          "url": ""
+        }
+      },
+      {
+        "id": "result",
+        "name": "Kết quả lệnh",
+        "ownerOnly": true,
+        "content": "",
+        "rows": [
+          [
+            {
+              "label": "Tu luyện",
+              "emoji": "🧘",
+              "style": "success",
+              "action": {
+                "type": "cmd",
+                "value": "train"
+              }
+            },
+            {
+              "label": "Trạng thái",
+              "emoji": "📜",
+              "style": "primary",
+              "action": {
+                "type": "cmd",
+                "value": "status"
+              }
+            },
+            {
+              "label": "Menu",
+              "emoji": "🏠",
+              "style": "secondary",
+              "action": {
+                "type": "menu",
+                "value": "main"
+              }
+            }
+          ]
+        ],
+        "embed": {
+          "enabled": true,
+          "color": "#34d399",
+          "title": "{title}",
+          "description": "{result}",
+          "fields": [],
+          "footer": {
+            "text": "{realm} · {tierName} · `{bar}`"
+          },
+          "thumbnail": "",
+          "image": "",
+          "author": {
+            "name": "",
+            "icon": ""
+          },
+          "url": ""
+        }
+      },
+      {
+        "id": "abilities",
+        "name": "Khả năng",
+        "ownerOnly": true,
+        "content": "",
+        "rows": [
+          [
+            {
+              "label": "Trạng thái",
+              "emoji": "📜",
+              "style": "primary",
+              "action": {
+                "type": "cmd",
+                "value": "status"
+              }
+            },
+            {
+              "label": "Menu",
+              "emoji": "🏠",
+              "style": "secondary",
+              "action": {
+                "type": "menu",
+                "value": "main"
+              }
+            }
+          ]
+        ],
+        "embed": {
+          "enabled": true,
+          "color": "#f472b6",
+          "title": "🌀 Khả năng của {name}",
+          "description": "{result}",
+          "fields": [],
+          "footer": {
+            "text": "Dùng !ttkn dùng <id> để chọn khả năng, !ttkn bỏ để dùng tất cả"
+          },
+          "thumbnail": "",
+          "image": "",
+          "author": {
+            "name": "",
+            "icon": ""
+          },
+          "url": ""
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "menu",
+        "name": "Menu Tu Tiên",
+        "trigger": "!tt",
+        "matchType": "exact",
+        "type": "menu",
+        "menu": "main",
+        "cooldown": 3,
+        "enabled": true,
+        "replyMode": "reply",
+        "reply": "",
+        "language": "javascript",
+        "code": "",
+        "timeoutMs": 5000
+      },
+      {
+        "id": "status",
+        "name": "Xem trạng thái",
+        "trigger": "!ttc",
+        "matchType": "startsWith",
+        "type": "status",
+        "menu": "status",
+        "cooldown": 3,
+        "enabled": true,
+        "replyMode": "reply",
+        "reply": "",
+        "language": "javascript",
+        "code": "",
+        "timeoutMs": 5000
+      },
+      {
+        "id": "train",
+        "name": "Tu luyện",
+        "trigger": "!ttl",
+        "matchType": "exact",
+        "type": "train",
+        "menu": "result",
+        "cooldown": 10,
+        "enabled": true,
+        "replyMode": "reply",
+        "reply": "",
+        "language": "javascript",
+        "code": "",
+        "timeoutMs": 5000
+      },
+      {
+        "id": "breakthrough",
+        "name": "Đột phá",
+        "trigger": "!ttdp",
+        "matchType": "exact",
+        "type": "breakthrough",
+        "menu": "result",
+        "cooldown": 10,
+        "enabled": true,
+        "replyMode": "reply",
+        "reply": "",
+        "language": "javascript",
+        "code": "",
+        "timeoutMs": 5000
+      },
+      {
+        "id": "abilities",
+        "name": "Khả năng",
+        "trigger": "!ttkn",
+        "matchType": "startsWith",
+        "type": "abilities",
+        "menu": "abilities",
+        "cooldown": 3,
+        "enabled": true,
+        "replyMode": "reply",
+        "reply": "",
+        "language": "javascript",
+        "code": "",
+        "timeoutMs": 5000
+      },
+      {
+        "id": "duel",
+        "name": "Luận bàn (@người hoặc tâm ma)",
+        "trigger": "!ttpk",
+        "matchType": "startsWith",
+        "type": "duel",
+        "menu": "result",
+        "cooldown": 20,
+        "enabled": true,
+        "replyMode": "reply",
+        "reply": "",
+        "language": "javascript",
+        "code": "",
+        "timeoutMs": 5000
+      },
+      {
+        "id": "top",
+        "name": "Bảng xếp hạng",
+        "trigger": "!tttop",
+        "matchType": "exact",
+        "type": "top",
+        "menu": "result",
+        "cooldown": 5,
+        "enabled": true,
+        "replyMode": "reply",
+        "reply": "",
+        "language": "javascript",
+        "code": "",
+        "timeoutMs": 5000
+      },
+      {
+        "id": "treo",
+        "name": "Treo tu luyện (role cấp cao)",
+        "trigger": "!ttreo",
+        "matchType": "startsWith",
+        "type": "script",
+        "menu": "result",
+        "cooldown": 5,
+        "enabled": true,
+        "replyMode": "reply",
+        "reply": "",
+        "language": "javascript",
+        "code": "// TREO TU LUYỆN — role cấp cao (gán ở trang Tu Tiên › Role & liên kết; role “tự động” khỏi cần gõ lệnh). Gõ: !ttreo (bật / thu hoạch) · !ttreo tat (thu hoạch rồi dừng) · !ttreo xem\n// Không cần bấm \"Tu luyện\": tu vi tích theo thời gian thực, gõ lệnh là nhận phần đã tích (tự lên tầng).\nconst ROLE_IDS = [];          // ID role cấp cao được treo, vd ['123456789012345678']. Admin / chủ server luôn được.\nconst ROLE_NAMES = [];        // hoặc theo tên role, vd ['VIP', 'Trưởng lão']\nconst INTERVAL_SEC = 60;      // cứ N giây treo = 1 lần tu luyện\nconst EFFICIENCY = 1;         // hiệu suất so với bấm tay (1 = bằng, 2 = gấp đôi ...)\nconst MAX_HOURS = 8;          // mỗi lần thu hoạch tối đa N giờ (quá giờ thì phần dư mất)\nconst MIN_REALM = 0;          // chỉ cho treo từ cảnh giới số mấy (0 = Phàm Nhân, 3 = Luyện Khí Hóa Thần)\n\nconst u = ctx.user, p = shared.player;\nconst allowed = u.isAdmin || u.isOwner || (ctx.idle && ctx.idle.mode !== 'none') || ROLE_IDS.some(id => u.roleIds.includes(String(id))) || ROLE_NAMES.some(n => u.roles.includes(n));\nif (!allowed) { reply('🔒 ' + u.mention + ' chỉ role cấp cao mới được **treo tu luyện**.'); return; }\nif (ctx.player.realmIdx < MIN_REALM) { reply('🚫 Cần đạt cảnh giới số **' + MIN_REALM + '** trở lên mới được treo.'); return; }\n\np.flags = p.flags || {};\nconst EFF = EFFICIENCY * ((ctx.idle && ctx.idle.mult) || 1);   // hệ số theo role (tab Role & liên kết)\nif (ctx.idle && ctx.idle.mode === 'auto') { const f = p.flags.auto; reply('♾️ ' + u.mention + ' thuộc role **tự động treo**: không cần gõ lệnh, tu vi tự tích theo thời gian (đã tích ≈ **' + Math.floor((f && f.total) || 0) + '** lần tu luyện).'); return; }\nconst now = ctx.now, arg = (ctx.args[0] || '').toLowerCase();\nconst dur = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return (h ? h + ' giờ ' : '') + m + ' phút'; };\nconst OFF = ['tat', 'tắt', 'off', 'dung', 'dừng', 'stop'], VIEW = ['xem', 'status', 'tt'];\nlet idle = p.flags.idle;\n\nfunction settle() {                         // đổi thời gian đã treo thành số lần tu luyện\n  const capMs = MAX_HOURS * 3600 * 1000, el = Math.max(0, now - idle.last), used = Math.min(el, capMs);\n  const trains = Math.min(5000, used / 1000 / INTERVAL_SEC * EFF);\n  idle.last = now; idle.total = (idle.total || 0) + trains;\n  p.addTrains = trains;\n  return { used, lost: el - used, trains };\n}\n\nif (VIEW.includes(arg)) {\n  if (!idle || !idle.on) reply('💤 Đang **không treo**. Gõ \\`!ttreo\\` để bắt đầu.');\n  else { const el = Math.min(now - idle.last, MAX_HOURS * 3600000); reply('🧘 Đang treo **' + dur((now - idle.since) / 1000) + '** · chờ thu hoạch ≈ **' + Math.floor(el / 1000 / INTERVAL_SEC * EFF) + '** lần tu luyện (tối đa ' + MAX_HOURS + ' giờ).'); }\n} else if (OFF.includes(arg)) {\n  if (!idle || !idle.on) reply('💤 Ngươi đang không treo.');\n  else { const r = settle(); idle.on = false; reply('🛑 Dừng treo sau **' + dur((now - idle.since) / 1000) + '**. Thu hoạch ≈ **' + Math.floor(r.trains) + '** lần tu luyện.'); }\n} else if (!idle || !idle.on) {\n  p.flags.idle = { on: true, since: now, last: now, total: (idle && idle.total) || 0 };\n  reply('🧘 ' + u.mention + ' bắt đầu **treo tu luyện** (1 lần / ' + INTERVAL_SEC + 's, tối đa ' + MAX_HOURS + ' giờ mỗi lượt thu). Gõ \\`!ttreo\\` lại để thu hoạch, \\`!ttreo tat\\` để dừng.');\n} else {\n  const r = settle();\n  reply('🧘 Thu hoạch sau **' + dur(r.used / 1000) + '** treo: ≈ **' + Math.floor(r.trains) + '** lần tu luyện.' + (r.lost > 0 ? '\\n⚠️ Quá ' + MAX_HOURS + ' giờ nên mất ' + dur(r.lost / 1000) + '.' : '') + '\\nVẫn đang treo — gõ \\`!ttreo tat\\` để dừng.');\n}",
+        "timeoutMs": 5000
+      },
+      {
+        "id": "ngodao",
+        "name": "Ngộ đạo (ví dụ script)",
+        "trigger": "!ttdao",
+        "matchType": "exact",
+        "type": "script",
+        "menu": "",
+        "cooldown": 30,
+        "enabled": false,
+        "replyMode": "reply",
+        "reply": "",
+        "language": "javascript",
+        "code": "// Lệnh script Tu Tiên. ctx.player = dữ liệu người chơi (đã định dạng), shared.player = bản thô để sửa.\n// Thư viện số vô hạn: const I = require(ctx.libPath);  I.fmt([tầng, log10])\nconst I = require(ctx.libPath);\nconst p = shared.player;               // { realm, tier, exp:[a,b], dao, flags, ... }\np.dao = (p.dao || 0) + 1;              // ngộ đạo: +1 đạo ngấn\nreply('☯️ ' + ctx.user.mention + ' ngộ đạo, đạo ngấn: **' + p.dao + '** (cảnh giới ' + ctx.player.realm + ')');",
+        "timeoutMs": 5000
+      }
+    ],
+    "auto": {
+      "enabled": true,
+      "intervalSec": 60,
+      "efficiency": 1,
+      "maxHours": 8,
+      "tickSec": 60,
+      "minRealm": 0,
+      "notifyChannelId": "",
+      "notifyTierUp": true
+    },
+    "ai": {
+      "enabled": true,
+      "source": "script",
+      "url": "http://127.0.0.1:11434/api/chat",
+      "model": "qwen2.5:7b",
+      "timeoutMs": 15000,
+      "maxChars": 800,
+      "prompt": "Bạn là thuyết thư nhân kể chuyện tiên hiệp. Nhận dữ liệu một trận luận bàn dạng JSON. KẾT QUẢ ĐÃ ĐƯỢC BOT CHỐT: tuyệt đối không đổi người thắng/thua, không bịa thêm kết quả hay con số. Viết 3-5 câu tiếng Việt, văn phong cổ trang tiên hiệp, giàu hình ảnh, nhắc tên các cảnh giới. Nếu kiểu=\"uy_ap\": kẻ cảnh giới cao KHÔNG ra tay, chỉ trừng mắt/uy áp là đối phương chết chắc — mô tả sự áp đảo tuyệt đối, không có giao chiến. Không dùng markdown, không liệt kê, chỉ in ra đoạn văn."
+    },
+    "roleLinks": []
+  },
+  "machines": {}
+}
