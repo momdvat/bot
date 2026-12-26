@@ -1,0 +1,62 @@
+BẢN QUYỀN & GIẤY PHÉP ĐỘC QUYỀN (PROPRIETARY SOVEREIGN LICENSE)
+================================================================
+
+Copyright (c) 2026 Phục Chủ Tối Cao (Discord ID: 946662197168341053)
+Sovereign Bot ID: 1554109376246317117
+Authorized Account: dat71220082k8@gmail.com
+All rights reserved. (Mọi quyền được bảo lưu.)
+
+---
+
+THÔNG BÁO BẢN QUYỀN (TIẾNG VIỆT)
+
+Toàn bộ mã nguồn, thuật toán, kiến trúc hệ thống, bộ nạp (loader.js),
+gói dữ liệu đã mã hóa (vault/core.bundle.enc), tài liệu đi kèm và mọi
+tài sản trí tuệ liên quan trong repository này là tài sản độc quyền của
+chủ sở hữu nêu trên.
+
+1. PHẠM VI CHO PHÉP
+   - Repository này được công khai CHỈ với mục đích phân phối bản đã mã
+     hóa và phục vụ quy trình xác thực / cấp phép hợp lệ qua Discord.
+   - Người dùng chỉ được phép vận hành phần mềm khi sở hữu mã cấp phép
+     SOVKEY1 / license.sov hợp lệ do Phục Chủ Tối Cao cấp phát.
+
+2. HÀNH VI KHÔNG ĐƯỢC PHÉP
+   - Không được sao chép để tái phân phối thương mại, cho thuê, chuyển
+     nhượng hoặc phát hành lại dưới tên khác khi chưa có sự cho phép
+     bằng văn bản từ chủ sở hữu.
+   - Không được dịch ngược, giải mã trái phép, chỉnh sửa gói mã hóa,
+     gỡ bỏ chữ ký số Ed25519 hoặc xóa/thay đổi các ID bảo hộ:
+     946662197168341053 và 1554109376246317117.
+   - Không được tách rời hoặc xóa thông báo bản quyền này và tệp
+     TERMS_OF_USE.md khỏi bất kỳ bản sao nào của repository.
+
+3. CHẤM DỨT & THU HỒI
+   - Mọi quyền sử dụng sẽ tự động chấm dứt nếu vi phạm bất kỳ điều khoản
+     nào trong tệp LICENSE này hoặc TERMS_OF_USE.md.
+   - Chủ sở hữu có toàn quyền thu hồi giấy phép bất kỳ lúc nào.
+
+4. MIỄN TRỪ BẢO HÀNH
+   PHẦN MỀM ĐƯỢC CUNG CẤP "NGUYÊN TRẠNG" (AS IS), KHÔNG CÓ BẤT KỲ BẢO
+   ĐẢM NÀO VỀ KHẢ NĂNG THƯƠNG MẠI, TÍNH PHÙ HỢP CHO MỤC ĐÍCH CỤ THỂ
+   HOẶC KHÔNG VI PHẠM. CHỦ SỞ HỮU KHÔNG CHỊU TRÁCH NHIỆM ĐỐI VỚI MỌI
+   THIỆT HẠI PHÁT SINH TỪ VIỆC SỬ DỤNG PHẦN MỀM NÀY.
+
+---
+
+COPYRIGHT NOTICE (ENGLISH SUMMARY)
+
+All rights, title, and interest in and to this repository, including its
+loader, encrypted core bundle (vault/core.bundle.enc), manifest, keys'
+public metadata, and documentation, are exclusively owned by the
+Supreme Owner (Discord ID: 946662197168341053).
+
+Unauthorized copying, redistribution, reverse engineering, decryption,
+tampering with Ed25519 signatures, or removal/modification of protected
+IDs (946662197168341053, 1554109376246317117) or this copyright notice
+is strictly prohibited. Execution requires a valid license issued via
+the owner's Discord authorization flow.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY
+CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE SOFTWARE.

@@ -1,0 +1,17 @@
+{
+  "payload": {
+    "v": 1,
+    "algorithm": "AES-256-GCM+GZIP+Ed25519",
+    "ownerId": "946662197168341053",
+    "sovereignBotId": "1554109376246317117",
+    "fileCount": 38,
+    "merkleRoot": "19a129c5a5b9649d087c8ac4cca5c593b9b81a12eb37eb4af837bdd5475f39a4",
+    "iv": "Zhx5NmoJ2ff7qEHq",
+    "authTag": "TGy0btIf2VZ/67SSQrdmjg==",
+    "bundleSize": 339279,
+    "bundleSha256": "36a36a3b59dc40a140a39818162f85c467a0fd0683f96857e7bdf88afe40b267",
+    "bundleSha512": "37cab248b5a5808e222d89bb5388dbbba6cd8fbe8fd84f5a4f5287e9e6e3238874c5ef13c7cb66d84e868a0c2a0c54e17e38c4aef045133c11a0a7c9618bff9e",
+    "builtAt": "2026-12-26T07:29:22.832Z"
+  },
+  "sig": "BpW1SKHDhbnVhkSnsxksDSErzWvIqT0Qm6i4zmv9spSCXGkwjhWudhxJLLuzc69o3IlVvcNbajauKVgS5w5GBg=="
+}

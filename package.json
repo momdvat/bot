@@ -1,0 +1,19 @@
+{
+  "name": "sovereign-discord-host-agent",
+  "version": "1.0.0",
+  "description": "Sovereign Encrypted Release — Discord Host Agent AI Bot (AES-256-GCM + Ed25519 zero-plaintext-on-disk runtime).",
+  "main": "loader.js",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "start": "node loader.js",
+    "request": "node loader.js --request",
+    "verify": "node loader.js --verify"
+  },
+  "dependencies": {
+    "discord.js": "^14.16.0",
+    "dotenv": "^16.4.5"
+  },
+  "optionalDependencies": {
+    "canvas": "^3.2.5"
+  }
+}

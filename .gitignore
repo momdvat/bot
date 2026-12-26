@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Secrets & Environment
+.env
+.env.local
+.env.*.local
+
+# Sovereign License & Pending Handshake (mỗi máy giữ riêng)
+license.sov
+.sov_pending.json
+*.pem
+!core/sovereign_public.pem
+*.key
+
+# Runtime & Logs
+*.log
+_proc_logs/
+_agent_backups/
+*.bak
+.DS_Store
+Thumbs.db
